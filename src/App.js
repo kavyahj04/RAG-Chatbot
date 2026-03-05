@@ -8,6 +8,9 @@ export default function App(){
   const [chatSessionId, setChatSessionId] = useState(null);
   const [loading, setLoading] = useState(true);
 
+  const [pasteError, setPasteError] = useState(false);
+  const isTyped = useRef(false);
+
   const urlParams = new URLSearchParams(window.location.search);
   const prolificId = urlParams.get('PROLIFIC_PID') || "test_pid_001";
   const sessionId = urlParams.get('SESSION_ID') || "test_session_001";
@@ -87,6 +90,28 @@ const handleEndChat = () => {
     startSession();
   }, [])
 
+  const handleChange = (e) => {
+  // Only allow if the change came from typing
+  if (!isTyped.current) {
+    setPasteError(true);
+    setInput(""); // clear pasted content
+    return;
+  }
+  setPasteError(false);
+  setInput(e.target.value);
+  isTyped.current = false; 
+};
+
+const handleKeyDown = (e) => {
+  isTyped.current = true;
+};
+
+const handlePaste = (e) => {
+  e.preventDefault(); 
+  setPasteError(true);
+};
+
+
   return(
     <div className="app">
       <div className="main">
@@ -118,15 +143,22 @@ const handleEndChat = () => {
         <div className="input-area">
           <input
             type="text"
+            className={pasteError ? "input-error" : ""}
             placeholder={loading ? "Initializing..." : "Message chatbot..."}
             value={input}
-            onChange={(e) => setInput(e.target.value)}
             onKeyPress={(e) => { if (e.key === 'Enter') changeEvent(); }}
             disabled={loading || !chatSessionId}
+            onChange={handleChange}
+            onKeyDown={handleKeyDown}
+            onPaste={handlePaste}
           />
           <button disabled={!input.trim() || !chatSessionId || loading} onClick={changeEvent}>
             ➤
           </button>
+      
+      {pasteError && (
+        <span className="paste-error">⚠ Please type your message — pasting is not allowed</span>
+      )}
         </div>
       </div>
     </div>
