@@ -1,0 +1,157 @@
+# AI Meeting Minutes Generator
+
+Automatically transcribes an audio recording of a meeting and generates structured meeting minutes using multiple open source LLMs from HuggingFace.
+
+Built as part of the LLM Engineering course (Week 3) — this project demonstrates the full pipeline from raw audio to formatted meeting minutes using only open source models running on a free Google Colab T4 GPU.
+
+---
+
+## What It Does
+
+Takes an `.mp3` audio file of a meeting and runs it through a two-stage pipeline:
+
+**Stage 1 — Transcription**
+Uses OpenAI's Whisper model to convert speech to text.
+
+**Stage 2 — Minutes Generation**
+Passes the transcription through multiple LLMs and compares their outputs. Each model produces structured meeting minutes including a summary, discussion points, decisions made, and action items.
+
+---
+
+## Models Used
+
+| Model | Provider | Parameters | Quantization |
+|---|---|---|---|
+| Whisper Medium | OpenAI (via HF) | — | fp16 |
+| Gemma 3 270m | Google | 270M | None |
+| Llama 3.2 1B Instruct | Meta | 1B | 4-bit NF4 |
+| Phi-4 Mini Instruct | Microsoft | 3.8B | 4-bit NF4 |
+
+All models run locally on a free Colab T4 GPU (15GB VRAM) using 4-bit quantization where needed.
+
+---
+
+## Pipeline Architecture
+
+```
+Audio File (.mp3)
+      │
+      ▼ Whisper Medium (Speech Recognition)
+Raw Transcription Text
+      │
+      ▼ System prompt + User prompt constructed
+Messages (OpenAI-style dict)
+      │
+      ▼ apply_chat_template() — model-specific formatting
+      ▼ tokenizer.encode() — text to token IDs
+      ▼ model.generate() — autoregressive token prediction
+      ▼ tokenizer.decode() — token IDs back to text
+      │
+      ▼ Per-model Meeting Minutes (Markdown)
+```
+
+---
+
+## Setup
+
+### Requirements
+
+- Google Colab with T4 GPU (free tier works)
+- HuggingFace account with API token
+- Audio file uploaded to Google Drive
+
+### HuggingFace Access
+
+Some models require accepting terms before downloading:
+
+- Llama 3.2: https://huggingface.co/meta-llama/Llama-3.2-1B-Instruct
+- Gemma 3: https://huggingface.co/google/gemma-3-270m-it
+
+### Colab Secrets
+
+Add your HuggingFace token to Colab Secrets (key icon in left sidebar):
+
+```
+HF_TOKEN = hf_your_token_here
+```
+
+### Audio File
+
+Place your audio file on Google Drive at:
+
+```
+MyDrive/llms/denver_extract.mp3
+```
+
+A sample Denver City Council meeting extract is available here:
+https://drive.google.com/file/d/1N_kpSojRR5RYzupz6nqM8hMSoEF_R7pU/view
+
+---
+
+## How to Run
+
+1. Open the notebook in Google Colab
+2. Connect to a T4 GPU runtime
+3. Add `HF_TOKEN` to Colab Secrets
+4. Place audio file on Google Drive
+5. Run all cells top to bottom
+
+---
+
+## Key Concepts Demonstrated
+
+**Tokenization**
+Text is converted to token IDs before being passed to any model. Each model has its own vocabulary — tokenizers cannot be mixed across models.
+
+**Chat Templates**
+Each model expects its system/user/assistant messages in a specific format. `apply_chat_template()` handles the conversion automatically from standard Python dicts.
+
+**4-bit Quantization**
+Large models are compressed from 16-bit (2 bytes per weight) to 4-bit (0.5 bytes per weight) using NF4 format via `BitsAndBytesConfig`. This reduces a 7GB model to under 2GB with minimal quality loss, making it fit on a free T4 GPU.
+
+**Autoregressive Generation**
+`model.generate()` predicts one token at a time, appending each to the sequence and feeding it back in — repeating until `max_new_tokens` is reached or the model generates an end-of-sequence token.
+
+**Memory Management**
+GPU VRAM must be freed manually between models using `del`, `gc.collect()`, and `torch.cuda.empty_cache()`. Without this, loading the next model fails with an out-of-memory error.
+
+---
+
+## Project Structure
+
+```
+├── meeting_minutes.ipynb   # main notebook
+└── README.md
+```
+
+---
+
+## Sample Output
+
+The notebook generates meeting minutes in this format for each model:
+
+```markdown
+## Meeting Minutes
+### Summary
+Date: October 9, 2017
+Location: Denver City Council Chambers
+...
+
+### Discussion Points
+- Indigenous Peoples Day proclamation reading
+- Confluence Week events overview
+...
+
+### Action Items
+- Clerk to transmit proclamation to Denver American Indian Commission
+...
+```
+
+---
+
+## Notes
+
+- First run downloads model weights — Whisper (~1.5GB), Llama (~600MB quantized), Phi (~2GB quantized)
+- Weights are cached after first download so subsequent runs are faster
+- If you get a CUDA error mid-run, disconnect and delete the runtime, reconnect, and rerun all cells from the top
+- Gemma requires `trust_remote_code=True` and `torch.bfloat16` — do not change these
